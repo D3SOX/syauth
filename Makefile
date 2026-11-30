@@ -279,7 +279,7 @@ endif
 # deploy/version.env; the values are duplicated here only to keep the
 # Make invocation self-contained.
 
-PACKAGE_VERSION ?= 0.3.0
+PACKAGE_VERSION ?= 0.3.1
 RPM_RELEASE     ?= 5
 DEB_REVISION    ?= 1
 DIST_PREFIX     ?= syauth-$(PACKAGE_VERSION)
