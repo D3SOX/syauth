@@ -133,6 +133,19 @@ and the Pixel subscribed in about four seconds, without reopening the phone app.
 The adapter-removal and restart sequence is covered by the private D-Bus tests;
 the physical laptop was not suspended again during this check.
 
+The phone then has to find the desktop's advertisement again. Android's
+`autoConnect=true` connection uses a low-duty background scan, and Linux
+advertises only every 1.28 s unless told otherwise. Before the daemon set an
+interval, the Pixel resubscribed 31 seconds after the daemon had restarted
+following a resume. Reconnecting after a dropped link took between 2 seconds
+and over a minute.
+The daemon now advertises every 60 ms. On 2026-11-30, with the Pixel 8 Pro on
+Android 16, five dropped links resubscribed in 3.8 to 4.3 seconds, including
+about 3 seconds of service discovery. After the daemon had been stopped for two
+minutes while the phone was in forced Doze, the phone resubscribed 2.6 seconds
+after the daemon started. A 20 ms interval was not faster. Headphones connected
+to the same adapter stayed connected throughout.
+
 The regression suite uses a private D-Bus peer, without a radio. It covers an
 `hci1`-only startup, removal of `hci0` followed by `hci1`, an adapter missing at
 startup, and a failed advertising registration. Run it with
