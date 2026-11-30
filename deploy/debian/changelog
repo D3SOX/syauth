@@ -1,3 +1,11 @@
+syauth (0.3.1-1) unstable; urgency=medium
+
+  * Advertise every 60 ms so the phone reconnects within seconds after
+    suspend or a dropped link.
+  * Update ed25519-dalek to 3.0.0 (curve25519-dalek 5.1.0, RUSTSEC-2026-0620).
+
+ -- syauth contributors <maintainers@example.invalid>  Mon, 30 Nov 2026 00:00:00 +0000
+
 syauth (0.3.0-1) unstable; urgency=medium
 
   * Add Nix packaging and declarative NixOS integration.
