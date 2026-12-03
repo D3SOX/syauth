@@ -67,6 +67,9 @@ pub const DEFAULT_SOCKET_BASENAME: &str = "auth.sock";
 /// constant so the parser and the unit test grep the same literal.
 pub const PAM_SOCKET_ARG_PREFIX: &str = "socket=";
 
+/// Owner PAM requires for the trust store.
+pub const ROOT_UID: u32 = 0;
+
 /// Runtime configuration consumed by [`crate::auth::authenticate`].
 ///
 /// Construct via [`Config::from_pam_argv`] in production code,
@@ -82,6 +85,10 @@ pub struct Config {
     pub on_empty_password: bool,
     /// Directory holding `bonds.toml` and `last.log`.
     pub bond_dir: PathBuf,
+    /// Root-owned directory of per-user trust files.
+    pub trust_dir: PathBuf,
+    /// Required owner of the trust files and their directories (root).
+    pub trust_owner: u32,
     /// Path to the daemon's Unix-domain socket. Defaults to
     /// `${XDG_RUNTIME_DIR}/syauth/auth.sock`; overridden by the libpam
     /// `socket=<path>` argument (SPEC §3 scope item #12).
@@ -98,6 +105,8 @@ impl Default for Config {
             pwfeedback: false,
             on_empty_password: false,
             bond_dir: PathBuf::from(DEFAULT_BOND_DIR),
+            trust_dir: PathBuf::from(syauth_core::DEFAULT_TRUST_DIR),
+            trust_owner: ROOT_UID,
             socket_path: Self::resolve_socket_path(None),
             auth_timeout: DEFAULT_AUTH_TIMEOUT,
         }
@@ -121,6 +130,8 @@ impl Config {
             pwfeedback: argv.contains(&"pwfeedback"),
             on_empty_password: argv.contains(&"on_empty_password"),
             bond_dir: PathBuf::from(DEFAULT_BOND_DIR),
+            trust_dir: PathBuf::from(syauth_core::DEFAULT_TRUST_DIR),
+            trust_owner: ROOT_UID,
             socket_path: Self::resolve_socket_path(socket_override),
             auth_timeout: DEFAULT_AUTH_TIMEOUT,
         }
@@ -152,7 +163,8 @@ impl Config {
     }
 
     /// Build a `Config` suitable for tests: tempdir bond dir, default
-    /// timeout, and a tempdir-local socket path the caller fills in.
+    /// timeout, a tempdir-local socket path the caller fills in, and a
+    /// `<bond_dir>/trusted` trust directory owned by the test user.
     #[must_use]
     pub fn for_tests(bond_dir: &Path) -> Self {
         Self {
@@ -160,6 +172,8 @@ impl Config {
             pwfeedback: false,
             on_empty_password: false,
             bond_dir: bond_dir.to_path_buf(),
+            trust_dir: bond_dir.join("trusted"),
+            trust_owner: nix::unistd::geteuid().as_raw(),
             socket_path: bond_dir.join(DEFAULT_SOCKET_BASENAME),
             auth_timeout: DEFAULT_AUTH_TIMEOUT,
         }
@@ -169,6 +183,13 @@ impl Config {
     #[must_use]
     pub fn with_bond_dir(mut self, bond_dir: PathBuf) -> Self {
         self.bond_dir = bond_dir;
+        self
+    }
+
+    /// Builder: override the trust directory.
+    #[must_use]
+    pub fn with_trust_dir(mut self, trust_dir: PathBuf) -> Self {
+        self.trust_dir = trust_dir;
         self
     }
 

@@ -8,7 +8,9 @@ The desktop provides `syauth` for administration and `syauth-presenced` for the 
 | --- | --- | --- |
 | `syauth pair` | Start numeric-comparison and application-code pairing | `--adapter <id>`, `--waybar`, `--force`, `--peer <name-substring>`, `--bond-dir <path>` |
 | `syauth list` | Print bond records as TSV, including revoked records | `--bond-dir <path>` |
-| `syauth revoke --id <peer_id>` | Mark a record revoked, retaining its history | `--reason <text>`, `--bond-dir <path>` |
+| `syauth revoke --id <peer_id>` | Mark a record revoked, retaining its history, and remove it from the trust file through `sudo` | `--reason <text>`, `--bond-dir <path>` |
+| `sudo syauth trust --id <peer_id>` | Add a bonded phone to `/etc/syauth/trusted/<user>` so PAM accepts its signatures. `pair` runs this for you | `--user <name>` (default: the user who ran `sudo`), `--bond-dir <path>` |
+| `sudo syauth untrust --id <peer_id>` | Remove a phone from the trust file | `--user <name>` |
 | `syauth status` | Inspect desktop state and query the daemon | `--json`, `--watch`, `--socket <path>`, `--bond-dir <path>`, `--adapter <id>` |
 | `syauth doctor` | Probe daemon, storage, permissions, BlueZ, and unit state | `--json`, `--socket <path>`, `--bonds-file <path>`, `--keys-dir <path>`, `--audit-log <path>` |
 

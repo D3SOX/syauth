@@ -330,6 +330,7 @@ public class ChallengeApprovalActivity : FragmentActivity() {
     private var resolvedPeerId: String = ""
     private var resolvedHostname: String = ""
     private var resolvedChallenge: ByteArray = ByteArray(0)
+    private var resolvedContext: ChallengeContext? = null
     private var resolvedKeystoreAlias: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -391,13 +392,19 @@ public class ChallengeApprovalActivity : FragmentActivity() {
         resolvedPeerId = peerId
         resolvedHostname = hostname
         resolvedChallenge = request?.getByteArrayExtra(EXTRA_CHALLENGE_BYTES) ?: ByteArray(0)
+        resolvedContext = ChallengeContext.fromChallenge(resolvedChallenge)
         resolvedKeystoreAlias = request?.getStringExtra(EXTRA_KEYSTORE_ALIAS).orEmpty()
         return true
     }
 
     private fun renderRequest() {
         val short = shortPeerId(resolvedPeerId)
-        val promptText = "$resolvedHostname is requesting sudo (peer_id $short)"
+        val context = resolvedContext
+        val promptText = if (context == null) {
+            "$resolvedHostname is requesting sudo (peer_id $short)"
+        } else {
+            listOf("$resolvedHostname: ${context.headline()}", context.detail()).filter { it.isNotEmpty() }.joinToString("\n")
+        }
         lastPromptText = promptText
         Log.i(APPROVAL_LOG_TAG, "render peer=$resolvedPeerId host=$resolvedHostname")
         setContent { ApprovalContent(promptText = promptText, onAuthorize = ::startAuthentication, onCancel = ::onCancelClicked) }
@@ -436,6 +443,7 @@ public class ChallengeApprovalActivity : FragmentActivity() {
             activity = this,
             peerId = resolvedPeerId,
             hostname = resolvedHostname,
+            context = resolvedContext,
         )
         activeGate = gate
         val expectedPeer = resolvedPeerId
@@ -487,7 +495,7 @@ public class ChallengeApprovalActivity : FragmentActivity() {
      * observe the prompt info.
      */
     internal fun buildPromptInfoForTest(): BiometricPrompt.PromptInfo =
-        buildPromptInfo(this, resolvedHostname, shortPeerId(resolvedPeerId))
+        buildPromptInfo(this, resolvedHostname, shortPeerId(resolvedPeerId), resolvedContext)
 
     public companion object {
         /**
@@ -542,13 +550,18 @@ internal fun buildPromptInfo(
     activity: Activity,
     hostname: String,
     shortPeerId: String,
+    context: ChallengeContext? = null,
 ): BiometricPrompt.PromptInfo {
     val title = activity.getString(PROMPT_TITLE_RES)
-    val subtitle = activity.getString(PROMPT_SUBTITLE_FMT, hostname, shortPeerId)
+    // The signed request context, when present, is what the desktop
+    // verifies; show it in the prompt itself, which covers the activity.
+    val subtitle = context?.let { "$hostname: ${it.headline()}" }
+        ?: activity.getString(PROMPT_SUBTITLE_FMT, hostname, shortPeerId)
     val negative = activity.getString(PROMPT_NEGATIVE_RES)
     return BiometricPrompt.PromptInfo.Builder()
         .setTitle(title)
         .setSubtitle(subtitle)
+        .apply { context?.detail()?.takeIf { it.isNotEmpty() }?.let(::setDescription) }
         .setAllowedAuthenticators(STRONG_AUTHENTICATOR)
         .setNegativeButtonText(negative)
         .setConfirmationRequired(false)
@@ -587,6 +600,7 @@ internal class AndroidBiometricGate(
     private val activity: FragmentActivity,
     private val peerId: String,
     private val hostname: String,
+    private val context: ChallengeContext?,
 ) : BiometricGate {
     private var prompt: BiometricPrompt? = null
 
@@ -671,7 +685,7 @@ internal class AndroidBiometricGate(
         }
         val prompt = BiometricPrompt(activity, executor, authCallback)
         this.prompt = prompt
-        val promptInfo = buildPromptInfo(activity, hostname, shortPeerIdInternal(peerId))
+        val promptInfo = buildPromptInfo(activity, hostname, shortPeerIdInternal(peerId), context)
         prompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(signature))
     }
 

@@ -20,6 +20,16 @@ Expire the sudo authorization cache with `sudo -k`, then try `sudo -v`. Check th
 
 If the caller cannot resolve the desktop user's runtime directory, use an explicit `socket=/run/user/<desktop-uid>/syauth/auth.sock` PAM argument after checking the actual UID and path. Do not change directory permissions to make an incorrect socket path accessible.
 
+## The phone is paired but sudo never asks it
+
+PAM contacts the phone only if `/etc/syauth/trusted/<user>` lists it. Without an entry, PAM logs `reason=untrusted-phone` and falls through to the password. `syauth doctor` prints an `untrusted_phone_<peer_id>` line with the fix:
+
+```sh
+sudo syauth trust --id <peer_id>
+```
+
+Phones paired with syauth 0.3.1 or older are not in the trust file until you run that command once, or rerun `install.sh --desktop`, which trusts every bonded phone. A `trust_store=error` line or `reason=trust-store-error` in the journal means the trust file or one of its directories is not owned by root or is writable by group or others. Restore ownership with `sudo chown root:root /etc/syauth /etc/syauth/trusted /etc/syauth/trusted/*` and `sudo chmod go-w` on the same paths.
+
 ## The phone is bonded but does not receive requests
 
 An active bond and `STATE_CONNECTED` are not sufficient. Notification setup must complete:

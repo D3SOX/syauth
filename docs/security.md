@@ -2,8 +2,9 @@
 
 syauth lets a bonded Android phone approve Linux PAM authentication over
 Bluetooth. The desktop sends a fresh challenge; the phone signs it only after
-strong biometric authentication. The desktop verifies the response before PAM
-accepts it. No cloud service is involved.
+strong biometric authentication. The PAM module verifies the signature itself
+against a phone key in the root-owned `/etc/syauth/trusted/<user>`, so a process
+running as the desktop user cannot fake an approval through the daemon. No cloud service is involved.
 
 For the tested Arch/KDE configuration, see [installation](getting-started.md)
 and [PAM setup](pam.md). The detailed threat audit is in
@@ -26,8 +27,9 @@ The fingerprint prompt opens automatically for a verified request. Opening it
 or dismissing it does not authenticate. Dismissal returns to Authorize/Disallow;
 Authorize retries the biometric operation, and Disallow rejects the request.
 
-Fresh nonces, bond-key MAC verification, response signature verification, and
-replay checks prevent a captured response from approving a different request.
+Fresh nonces chosen by PAM and signature verification in PAM prevent a captured
+response from approving a different request. The phone shows the service, user,
+terminal, and command line before signing, and the signature covers that text.
 Pairing requires both the six-digit system Bluetooth comparison and the separate
 four-word app confirmation.
 

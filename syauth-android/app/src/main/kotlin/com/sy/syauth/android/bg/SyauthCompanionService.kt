@@ -496,7 +496,9 @@ public class SyauthCompanionService : Service() {
             val key = bondKeyProvider?.bondKeyFor(peerId) ?: return
             val payload = challengeVerifier?.verify(key, frameBytes) ?: return
             when {
-                payload.isEmpty() -> launchApprovalActivity(
+                // Empty payloads come from desktops older than the signed
+                // request context; current PAM always sends a context.
+                payload.isEmpty() || ChallengeContext.parse(payload) != null -> launchApprovalActivity(
                     context, peerId, frameBytes.copyOfRange(0, frameBytes.size - CHALLENGE_MAC_BYTES),
                 )
                 payload.contentEquals("cancel".toByteArray(Charsets.US_ASCII)) -> {

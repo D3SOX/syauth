@@ -435,7 +435,13 @@ pub enum PairingPhase {
         peer_id: String,
     },
     /// Bond is on disk; CLI is about to exit 0.
-    Bonded,
+    Bonded {
+        /// Stable BLAKE3-derived peer id of the new bond.
+        peer_id: String,
+        /// Phone public key negotiated in this run. `syauth trust` receives
+        /// it directly instead of re-reading the user-writable bond store.
+        pubkey: [u8; 32],
+    },
     /// Pair flow aborted. No bond was written.
     Revoked {
         /// Why the state machine ended up here.
@@ -886,6 +892,7 @@ pub async fn run_pair_with_io(
     // Phase 4: ProvisionalBonded → Bonded.
     let bond = build_bond(&outcome, &chosen);
     let peer_id = bond.peer_id.clone();
+    let pubkey = bond.pubkey;
     let _phase_provisional = PairingPhase::ProvisionalBonded { peer_id: peer_id.clone() };
     let path = bonds_path(&opts.bond_dir);
     let mut store = BondStore::load(&path)?;
@@ -911,7 +918,7 @@ pub async fn run_pair_with_io(
     // symmetric MAC key the unlock channel needs.
     write_pam_bond_key(&opts.bond_dir, &peer_id, &outcome.bond_key)?;
     writeln!(writer, "bonded {} id={peer_id}; run `syauth list` to verify", chosen.name)?;
-    Ok(PairingPhase::Bonded)
+    Ok(PairingPhase::Bonded { peer_id, pubkey })
 }
 
 /// Same as [`run_pair_with_io`] but wires stdio for the production binary.
@@ -1229,7 +1236,7 @@ mod tests {
         let phase = run_pair_with_io(&opts, &ScriptedTestBackend, &mut reader, &mut writer)
             .await
             .expect("scripted-oob pair must reach Bonded");
-        assert_eq!(phase, PairingPhase::Bonded);
+        assert!(matches!(phase, PairingPhase::Bonded { .. }));
 
         let out = String::from_utf8_lossy(&writer);
         assert!(
@@ -1338,7 +1345,7 @@ mod tests {
         let phase = run_pair_with_io(&opts_second, &ScriptedTestBackend, &mut reader_second, &mut writer_second)
             .await
             .expect("second pair with --force must reach Bonded");
-        assert_eq!(phase, PairingPhase::Bonded);
+        assert!(matches!(phase, PairingPhase::Bonded { .. }));
 
         let out = String::from_utf8_lossy(&writer_second);
         let expected_peer_id = peer_id_from_pubkey(&SCRIPTED_TEST_PUBKEY);
