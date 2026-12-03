@@ -28,7 +28,19 @@ PAM contacts the phone only if `/etc/syauth/trusted/<user>` lists it. Without an
 sudo syauth trust --id <peer_id>
 ```
 
-Phones paired with syauth 0.3.1 or older are not in the trust file until you run that command once, or rerun `install.sh --desktop`, which trusts every bonded phone. A `trust_store=error` line or `reason=trust-store-error` in the journal means the trust file or one of its directories is not owned by root or is writable by group or others. Restore ownership with `sudo chown root:root /etc/syauth /etc/syauth/trusted /etc/syauth/trusted/*` and `sudo chmod go-w` on the same paths.
+Phones paired with syauth 0.3.1 or older are not in the trust file until you run that command once, or rerun `install.sh --desktop`, which trusts every bonded phone. A `trust_store=error` line or `reason=trust-store-error` in the journal means PAM rejected the trust file; `syauth doctor` prints the reason.
+
+- If it names a line, that line is not `<64 hex digits> <name>`. Fix or delete the line with `sudoedit /etc/syauth/trusted/$USER`.
+- If it says a path must be owned by uid 0 and not be writable by group or others, someone other than root could have changed the file and added a key. Fixing the ownership would keep such a key. Make the directories root-owned and not writable by group or others, delete the file, and trust your phones again:
+
+  ```sh
+  sudo chown root:root /etc/syauth /etc/syauth/trusted
+  sudo chmod 0755 /etc/syauth /etc/syauth/trusted
+  sudo rm /etc/syauth/trusted/$USER
+  sudo syauth trust --id <peer_id>
+  ```
+
+  Afterwards, check that `/etc/syauth/trusted/` contains no file you did not create.
 
 ## The phone is bonded but does not receive requests
 

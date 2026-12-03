@@ -8,7 +8,9 @@
 //! commands through `sudo` themselves.
 
 use std::{
+    fs::{DirBuilder, File, OpenOptions},
     io::{self, Write},
+    os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _},
     path::{Path, PathBuf},
     process::Command,
 };
@@ -84,6 +86,37 @@ pub enum TrustCmdError {
     /// Output failure.
     #[error("i/o error: {0}")]
     Io(#[from] io::Error),
+    /// The edit lock could not be taken.
+    #[error("cannot lock {path}: {source}")]
+    Lock {
+        /// The lock file.
+        path: PathBuf,
+        /// The underlying error.
+        #[source]
+        source: io::Error,
+    },
+}
+
+/// Serialize trust-file edits so a concurrent `trust` cannot write back a
+/// phone that `untrust` just removed. The lock is `<trust_dir>.lock`, next to
+/// the trust directory, and is released when the returned guard drops.
+fn lock_trust_store(trust_dir: &Path) -> Result<nix::fcntl::Flock<File>, TrustCmdError> {
+    let path = trust_dir.with_extension("lock");
+    let lock_err = |source| TrustCmdError::Lock {
+        path: path.clone(),
+        source,
+    };
+    if let Some(parent) = trust_dir.parent() {
+        DirBuilder::new().recursive(true).mode(0o755).create(parent).map_err(lock_err)?;
+    }
+    let file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .custom_flags(nix::libc::O_NOFOLLOW)
+        .open(&path)
+        .map_err(lock_err)?;
+    nix::fcntl::Flock::lock(file, nix::fcntl::FlockArg::LockExclusive).map_err(|(_, errno)| lock_err(errno.into()))
 }
 
 fn euid() -> u32 {
@@ -116,6 +149,7 @@ fn resolve_user(user: Option<&str>) -> Result<String, TrustCmdError> {
 pub fn run_trust(opts: &TrustOpts, writer: &mut dyn Write) -> Result<(), TrustCmdError> {
     require_root(&opts.trust_dir, "trust")?;
     let user = resolve_user(opts.user.as_deref())?;
+    let _lock = lock_trust_store(&opts.trust_dir)?;
     let store = BondStore::load(&bonds_path(&opts.bond_dir))?;
     let bond = store
         .list()
@@ -156,6 +190,7 @@ fn hex(bytes: &[u8]) -> String {
 pub fn run_untrust(opts: &UntrustOpts, writer: &mut dyn Write) -> Result<(), TrustCmdError> {
     require_root(&opts.trust_dir, "untrust")?;
     let user = resolve_user(opts.user.as_deref())?;
+    let _lock = lock_trust_store(&opts.trust_dir)?;
     let mut keys = load_trusted(&opts.trust_dir, &user, euid())?;
     let before = keys.len();
     keys.retain(|k| k.peer_id() != opts.id);
@@ -257,6 +292,22 @@ mod tests {
         assert!(load_trusted(&opts.trust_dir, &me(), euid()).expect("load").is_empty());
         opts.pubkey = Some(hex(&PUBKEY).to_uppercase());
         run_trust(&opts, &mut Vec::new()).expect("matching key");
+    }
+
+    #[test]
+    fn edits_wait_for_the_trust_lock() {
+        let (_tmp, opts) = setup(BondStatus::Bonded);
+        let held = lock_trust_store(&opts.trust_dir).expect("lock");
+        let worker = {
+            let opts = opts.clone();
+            std::thread::spawn(move || run_trust(&opts, &mut Vec::new()))
+        };
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(!worker.is_finished(), "trust must wait while another edit holds the lock");
+        assert!(load_trusted(&opts.trust_dir, &me(), euid()).expect("load").is_empty());
+        drop(held);
+        worker.join().expect("join").expect("trust");
+        assert_eq!(load_trusted(&opts.trust_dir, &me(), euid()).expect("load").len(), 1);
     }
 
     #[test]

@@ -72,7 +72,10 @@ fn sanitize(value: &str) -> String {
     value
         .chars()
         .map(|c| {
-            let bidi = matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+            let bidi = matches!(
+                c,
+                '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+            );
             if c.is_control() || bidi { '?' } else { c }
         })
         .collect()
@@ -121,9 +124,9 @@ mod tests {
 
     #[test]
     fn neutralizes_control_and_bidi_characters() {
-        let text = String::from_utf8(ctx("rm\nservice=fake \u{202e}txt.exe").encode()).expect("utf8");
+        let text = String::from_utf8(ctx("rm\nservice=fake \u{202e}txt.exe \u{061c}-1").encode()).expect("utf8");
         assert_eq!(text.lines().count(), 5);
-        assert!(text.ends_with("command=rm?service=fake ?txt.exe"), "{text}");
+        assert!(text.ends_with("command=rm?service=fake ?txt.exe ?-1"), "{text}");
     }
 
     #[test]

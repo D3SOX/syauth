@@ -70,6 +70,9 @@ pub enum TrustError {
     /// The file is not a regular file or is unreasonably large.
     #[error("{0} is not a regular trust file")]
     NotRegular(PathBuf),
+    /// Saving would produce a file larger than readers accept.
+    #[error("{0} would exceed {MAX_TRUST_FILE_LEN} bytes; remove unused phones first")]
+    TooLarge(PathBuf),
     /// A line could not be parsed.
     #[error("{path}:{line}: expected `<64 hex digit public key> <name>`")]
     Parse {
@@ -185,23 +188,37 @@ fn decode_pubkey(hex: &str) -> Option<[u8; PUBKEY_LEN]> {
 
 /// Atomically replace `user`'s trust file with `keys`, creating `dir` with
 /// [`TRUST_DIR_MODE`] when missing. The caller must run as the owner the
-/// PAM module expects (root).
+/// PAM module expects (root). Before replacing the file, this checks that
+/// `dir` and its parent pass the same ownership checks as [`load_trusted`],
+/// so a save never reports success for a store PAM would reject.
 ///
 /// # Errors
-/// [`TrustError::InvalidUser`] or [`TrustError::Io`].
+/// [`TrustError::InvalidUser`], [`TrustError::TooLarge`],
+/// [`TrustError::Insecure`], or [`TrustError::Io`]. The previous file stays
+/// unchanged on error.
 pub fn save_trusted(dir: &Path, user: &str, keys: &[TrustedKey]) -> Result<(), TrustError> {
     let path = trust_file_path(dir, user)?;
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(TRUST_DIR_MODE)
-        .create(dir)
-        .map_err(io_err(dir))?;
     let mut text = String::from("# Phones whose signatures PAM accepts for this user. Managed by `syauth trust`.\n");
     for key in keys {
         let name: String = key.name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
         text.push_str(&format!("{} {}\n", hex_encode(&key.pubkey), name.trim()));
     }
+    if text.len() as u64 > MAX_TRUST_FILE_LEN {
+        return Err(TrustError::TooLarge(path));
+    }
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(TRUST_DIR_MODE)
+        .create(dir)
+        .map_err(io_err(dir))?;
     let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(io_err(dir))?;
+    // The new file's owner is this process's effective user, which is the
+    // owner readers will require.
+    let owner = tmp.as_file().metadata().map_err(io_err(tmp.path()))?.uid();
+    for ancestor in [dir.parent(), Some(dir)].into_iter().flatten() {
+        let meta = fs::metadata(ancestor).map_err(io_err(ancestor))?;
+        check_owner(ancestor, &meta, owner)?;
+    }
     fs::set_permissions(tmp.path(), fs::Permissions::from_mode(TRUST_FILE_MODE)).map_err(io_err(tmp.path()))?;
     tmp.write_all(text.as_bytes()).map_err(io_err(&path))?;
     tmp.as_file().sync_all().map_err(io_err(&path))?;
@@ -294,6 +311,24 @@ mod tests {
         for user in ["", ".", "..", "a/b", "a\0b"] {
             assert!(matches!(trust_file_path(Path::new("/x"), user), Err(TrustError::InvalidUser(_))));
         }
+    }
+
+    #[test]
+    fn save_refuses_an_insecure_parent_without_writing() {
+        let (root, dir) = secure_tree();
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o777)).expect("chmod");
+        let err = save_trusted(&dir, "alice", &[key(1, "x")]).expect_err("insecure parent");
+        assert!(matches!(err, TrustError::Insecure { .. }), "{err}");
+        assert!(!dir.join("alice").exists());
+    }
+
+    #[test]
+    fn save_refuses_files_readers_would_reject() {
+        let (_root, dir) = secure_tree();
+        save_trusted(&dir, "alice", &[key(1, "kept")]).expect("save");
+        let huge: Vec<TrustedKey> = (0..2000).map(|i| key((i % 250) as u8, &"n".repeat(64))).collect();
+        assert!(matches!(save_trusted(&dir, "alice", &huge), Err(TrustError::TooLarge(_))));
+        assert_eq!(load_trusted(&dir, "alice", uid()).expect("load")[0].name, "kept");
     }
 
     #[test]

@@ -36,12 +36,17 @@ impl AuthRequest {
 
 /// The calling process (e.g. `sudo pacman -Syu`) as one quoted line.
 fn own_command_line() -> String {
-    let raw = std::fs::read("/proc/self/cmdline").unwrap_or_default();
-    let argv: Vec<String> = raw
-        .split(|b| *b == 0)
-        .filter(|a| !a.is_empty())
-        .map(|a| String::from_utf8_lossy(a).into_owned())
-        .collect();
+    command_line(&std::fs::read("/proc/self/cmdline").unwrap_or_default())
+}
+
+/// Render `/proc/<pid>/cmdline` bytes: NUL-terminated arguments, where an
+/// internal empty slice is a real empty argument.
+fn command_line(raw: &[u8]) -> String {
+    if raw.is_empty() {
+        return String::new();
+    }
+    let raw = raw.strip_suffix(&[0]).unwrap_or(raw);
+    let argv: Vec<String> = raw.split(|b| *b == 0).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
     AuthContext::command_from_argv(&argv)
 }
 
@@ -88,6 +93,13 @@ unsafe fn string_item(pamh: *mut PamHandle, item: PamItemType) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn command_line_keeps_empty_arguments() {
+        assert_eq!(command_line(b"sudo\0tool\0\0tail\0"), "sudo tool '' tail");
+        assert_eq!(command_line(b"sudo\0true"), "sudo true");
+        assert_eq!(command_line(b""), "");
+    }
 
     #[test]
     fn context_names_this_process() {
