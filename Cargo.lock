@@ -2186,6 +2186,7 @@ dependencies = [
  "ed25519-dalek",
  "hex",
  "hkdf 0.13.0",
+ "libc",
  "linux-keyutils",
  "proptest",
  "secret-service",

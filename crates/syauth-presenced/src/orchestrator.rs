@@ -828,16 +828,20 @@ impl Orchestrator {
     /// last 32 records on power loss; losing one record because the
     /// disk is full is a strictly weaker failure).
     pub async fn issue_challenge(&self, peer_id: &str, deadline: StdDuration) -> ChallengeOutcome {
-        self.issue_challenge_until(peer_id, deadline, None, std::future::pending()).await
+        self.issue_challenge_until(peer_id, deadline, None, &[], std::future::pending())
+            .await
     }
 
     /// Issue a challenge until the caller disconnects or the deadline expires.
     /// Cancellation dismisses only this nonce and never grants authentication.
+    /// `fixed_nonce` and `payload` come from the PAM caller, which verifies
+    /// the returned signature over them.
     pub async fn issue_challenge_until(
         &self,
         peer_id: &str,
         deadline: StdDuration,
         fixed_nonce: Option<[u8; NONCE_BYTES]>,
+        payload: &[u8],
         cancelled: impl Future<Output = ()>,
     ) -> ChallengeOutcome {
         let t_start_ms = epoch_millis(SystemTime::now());
@@ -878,7 +882,19 @@ impl Orchestrator {
             });
         }
         let outcome = self
-            .run_challenge(peer_id, nonce, deadline, &peer_state, t_start_ms, &mut cancelled)
+            .run_challenge(
+                peer_id,
+                Frame {
+                    version: SYAUTH_WIRE_VERSION_V1,
+                    nonce,
+                    payload: payload.to_vec(),
+                    tag: [0u8; TAG_LEN],
+                },
+                deadline,
+                &peer_state,
+                t_start_ms,
+                &mut cancelled,
+            )
             .await;
         record_signature_result(&peer_state.liveness, &outcome).await;
         drop(permit);
@@ -891,7 +907,7 @@ impl Orchestrator {
     /// [`Self::issue_challenge`].
     #[doc(hidden)]
     pub async fn issue_challenge_with_nonce(&self, peer_id: &str, nonce: [u8; NONCE_BYTES], deadline: StdDuration) -> ChallengeOutcome {
-        self.issue_challenge_until(peer_id, deadline, Some(nonce), std::future::pending())
+        self.issue_challenge_until(peer_id, deadline, Some(nonce), &[], std::future::pending())
             .await
     }
 
@@ -918,19 +934,14 @@ impl Orchestrator {
     async fn run_challenge(
         &self,
         peer_id: &str,
-        nonce: [u8; NONCE_BYTES],
+        mut challenge: Frame,
         deadline: StdDuration,
         peer_state: &PeerState,
         t_start_ms: u128,
         cancelled: impl Future<Output = ()>,
     ) -> ChallengeOutcome {
+        let nonce = challenge.nonce;
         let nonce_hex = hex::encode(nonce);
-        let mut challenge = Frame {
-            version: SYAUTH_WIRE_VERSION_V1,
-            nonce,
-            payload: Vec::new(),
-            tag: [0u8; TAG_LEN],
-        };
         // Compute the BLAKE3-keyed-hash MAC over the frame body so the
         // phone's `verifyChallengeFrame(bond_key, frame)` accepts it.
         // S-006's stub left tag=zero; the phone correctly rejects that

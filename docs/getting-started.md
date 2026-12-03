@@ -258,7 +258,11 @@ syauth pair --timeout-secs 300
    the system Bluetooth dialog.
 4. Tap Done. Home now shows the new bond and starts the companion service
    immediately. Restarting the Android app is no longer required.
-5. Run `syauth list` to confirm the desktop record exists.
+5. Enter your password when `sudo` asks. `syauth pair` runs
+   `sudo syauth trust` to add the phone to `/etc/syauth/trusted/$USER`, the
+   root-owned list of phones PAM accepts. A phone missing from that list never
+   unlocks anything, even if it is in the bond store.
+6. Run `syauth list` to confirm the desktop record exists.
 
 If pairing fails, inspect Bluetooth settings on both devices for stale bonds
 before retrying. Only remove the intended phone/computer pairing. Do not reset

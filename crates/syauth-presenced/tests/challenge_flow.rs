@@ -202,7 +202,7 @@ async fn cancellation_while_waiting_for_subscription_never_sends_an_approval_req
     let (tx, rx) = tokio::sync::oneshot::channel();
     let task = tokio::spawn(async move {
         orchestrator
-            .issue_challenge_until(&bond.peer_id, DEFAULT_AUTH_TIMEOUT, None, async {
+            .issue_challenge_until(&bond.peer_id, DEFAULT_AUTH_TIMEOUT, None, &[], async {
                 let _ = rx.await;
             })
             .await
@@ -516,7 +516,6 @@ async fn disconnected_pam_client_cancels_matching_phone_challenge() {
         expected_uid: None,
         reload_tx: None,
         orchestrator: Some(orchestrator.clone()),
-        test_fixed_nonce: None,
         started_at: None,
     };
     let server = tokio::spawn(serve(config, std::future::pending()));
@@ -532,12 +531,16 @@ async fn disconnected_pam_client_cancels_matching_phone_challenge() {
         &mut client,
         &Request::Challenge {
             peer_id: bond.peer_id.clone(),
-            nonce: vec![],
+            nonce: vec![7; 16],
+            payload: b"syauth-ctx/1\nservice=sudo".to_vec(),
         },
     )
     .await
     .expect("request");
     let challenge = Frame::decode(&wait_until_notified_after(&fake, &bond.peer_id, 0).await).expect("challenge");
+    // The phone signs exactly the nonce and context PAM chose.
+    assert_eq!(challenge.nonce, [7; 16]);
+    assert_eq!(challenge.payload, b"syauth-ctx/1\nservice=sudo");
     drop(client);
     let cancel = Frame::decode(&wait_until_notified_after(&fake, &bond.peer_id, 1).await).expect("cancel");
     assert_eq!(cancel.nonce, challenge.nonce);

@@ -200,13 +200,25 @@ pub unsafe extern "C" fn pam_sm_authenticate(pamh: *mut c_void, _flags: c_int, a
                 return code;
             }
         }
+        // SAFETY: libpam owns this live handle throughout the entry point;
+        // every string item is copied before the helper returns.
+        let Some(request) = (unsafe { crate::request::from_handle(pamh.cast()) }) else {
+            log_info("syauth: unlock unavailable reason=unknown-user");
+            return PAM_AUTHINFO_UNAVAIL;
+        };
         let outcome = if cfg.terminal_prompt {
             // SAFETY: libpam owns this handle for the entire entry point. No
             // worker thread or callback retains it beyond this synchronous call.
-            unsafe { crate::terminal::authenticate(&cfg, pamh.cast()) }
+            unsafe { crate::terminal::authenticate(&cfg, &request, pamh.cast()) }
         } else {
-            auth::authenticate(&cfg)
+            auth::authenticate(&cfg, &request)
         };
+        if outcome.reason() == auth::REASON_UNTRUSTED {
+            log_info(&format!(
+                "syauth: no phone trusted for user={}; run `sudo syauth trust`",
+                request.user
+            ));
+        }
         log_info(&format!(
             "syauth: unlock {} reason={} peer_id={}",
             if outcome.is_success() { "success" } else { "denied" },

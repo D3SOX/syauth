@@ -547,6 +547,7 @@ desktop_install() {
     run systemctl --user restart syauth-presenced
     echo "Installed. Open a new lockscreen to see live phone status. Test sudo with 'sudo -k' followed by 'sudo -i'."
     echo 'Pair a new phone with: install.sh pair'
+    echo 'Phones paired with syauth 0.3.x or older stay unused until you re-pair them once with: syauth pair --force'
     echo 'After testing phone and password authentication, enable the pacman checker with: install.sh update-check'
 }
 

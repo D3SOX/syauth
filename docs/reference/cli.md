@@ -8,7 +8,9 @@ The desktop provides `syauth` for administration and `syauth-presenced` for the 
 | --- | --- | --- |
 | `syauth pair` | Start numeric-comparison and application-code pairing | `--adapter <id>`, `--waybar`, `--force`, `--peer <name-substring>`, `--bond-dir <path>` |
 | `syauth list` | Print bond records as TSV, including revoked records | `--bond-dir <path>` |
-| `syauth revoke --id <peer_id>` | Mark a record revoked, retaining its history | `--reason <text>`, `--bond-dir <path>` |
+| `syauth revoke --id <peer_id>` | Mark a record revoked, retaining its history, and remove it from the trust file through `sudo` | `--reason <text>`, `--bond-dir <path>` |
+| `sudo syauth trust --id <peer_id>` | Add a bonded phone to `/etc/syauth/trusted/<user>` so PAM accepts its signatures. `pair` runs this for you | `--user <name>` (default: the user who ran `sudo`), `--bond-dir <path>` |
+| `sudo syauth untrust --id <peer_id>` | Remove a phone from the trust file | `--user <name>` |
 | `syauth status` | Inspect desktop state and query the daemon | `--json`, `--watch`, `--socket <path>`, `--bond-dir <path>`, `--adapter <id>` |
 | `syauth doctor` | Probe daemon, storage, permissions, BlueZ, and unit state | `--json`, `--socket <path>`, `--bonds-file <path>`, `--keys-dir <path>`, `--audit-log <path>` |
 
@@ -59,6 +61,6 @@ syauth doctor --json
 systemctl --user status syauth-presenced --no-pager
 ```
 
-Source: [CLI dispatch](https://github.com/D3SOX/syauth/blob/648375e/crates/syauth-cli/src/main.rs), [PAM installer](https://github.com/D3SOX/syauth/blob/648375e/crates/syauth-cli/src/install_pam.rs), [daemon options](https://github.com/D3SOX/syauth/blob/648375e/crates/syauth-presenced/src/main.rs). `daemon.transport_ready` reports controller and advertisement health, sampled every two seconds. A missing or null value means the daemon cannot report transport health. This field does not report phone presence.
+Source: [CLI dispatch](https://github.com/D3SOX/syauth/blob/799c3b1/crates/syauth-cli/src/main.rs), [PAM installer](https://github.com/D3SOX/syauth/blob/799c3b1/crates/syauth-cli/src/install_pam.rs), [daemon options](https://github.com/D3SOX/syauth/blob/799c3b1/crates/syauth-presenced/src/main.rs). `daemon.transport_ready` reports controller and advertisement health, sampled every two seconds. A missing or null value means the daemon cannot report transport health. This field does not report phone presence.
 
 <!-- Structure: Diátaxis reference; original prose for syauth. -->

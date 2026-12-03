@@ -19,7 +19,11 @@ const PROMPT: &[u8] = b"Password or approve on your phone: ";
 ///
 /// # Safety
 /// `pamh` must be a live libpam authentication handle on the calling thread.
-pub(crate) unsafe fn authenticate(cfg: &crate::config::Config, pamh: *mut pam_sys::PamHandle) -> crate::auth::AuthOutcome {
+pub(crate) unsafe fn authenticate(
+    cfg: &crate::config::Config,
+    request: &crate::request::AuthRequest,
+    pamh: *mut pam_sys::PamHandle,
+) -> crate::auth::AuthOutcome {
     use crate::auth::{self, AuthOutcome};
     use syauth_presenced::OUTCOME_REASON_TRANSPORT_ERROR;
     if pamh.is_null() {
@@ -28,7 +32,7 @@ pub(crate) unsafe fn authenticate(cfg: &crate::config::Config, pamh: *mut pam_sy
             peer_id: None,
         };
     }
-    let outcome = auth::authenticate_inner(cfg, |path, peer_id, nonce, timeout| {
+    let outcome = auth::authenticate_inner(cfg, request, |path, peer_id, challenge, timeout| {
         let unavailable = || AuthOutcome::AuthInfoUnavail {
             reason: OUTCOME_REASON_TRANSPORT_ERROR,
             peer_id: Some(peer_id.to_owned()),
@@ -37,14 +41,7 @@ pub(crate) unsafe fn authenticate(cfg: &crate::config::Config, pamh: *mut pam_sy
         stream
             .set_write_timeout(Some(auth::DAEMON_WRITE_TIMEOUT))
             .map_err(|_| unavailable())?;
-        syauth_presenced::write_frame_blocking(
-            &mut stream,
-            &syauth_presenced::Request::Challenge {
-                peer_id: peer_id.to_owned(),
-                nonce: nonce.to_vec(),
-            },
-        )
-        .map_err(|_| unavailable())?;
+        syauth_presenced::write_frame_blocking(&mut stream, challenge).map_err(|_| unavailable())?;
         match select(&mut stream, timeout, cfg.pwfeedback) {
             Ok(Selection::Phone(reply)) => Ok(reply),
             Ok(Selection::Password(secret)) => {

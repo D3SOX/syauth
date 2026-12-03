@@ -41,7 +41,6 @@ async fn disconnect_releases_the_phone_slot_before_the_approval_timeout() {
         expected_uid: None,
         reload_tx: None,
         orchestrator: Some(orchestrator.clone()),
-        test_fixed_nonce: None,
         started_at: None,
     };
     let server = tokio::spawn(serve(config, async {
@@ -60,6 +59,7 @@ async fn disconnect_releases_the_phone_slot_before_the_approval_timeout() {
         &Request::Challenge {
             peer_id: peer_id.clone(),
             nonce: vec![1; 16],
+            payload: Vec::new(),
         },
     )
     .await
