@@ -31,16 +31,14 @@ sudo syauth trust --id <peer_id>
 Phones paired with syauth 0.3.1 or older are not in the trust file until you run that command once, or rerun `install.sh --desktop`, which trusts every bonded phone. A `trust_store=error` line or `reason=trust-store-error` in the journal means PAM rejected the trust file; `syauth doctor` prints the reason.
 
 - If it names a line, that line is not `<64 hex digits> <name>`. Fix or delete the line with `sudoedit /etc/syauth/trusted/$USER`.
-- If it says a path must be owned by uid 0 and not be writable by group or others, someone other than root could have changed any trust file in that directory, including other users' files, and added keys. Fixing the ownership would keep such keys. Make the directories root-owned and not writable by group or others, delete every trust file, and enroll each phone again with `syauth pair --force`:
+- If it says a path must be owned by uid 0 and not be writable by group or others, someone other than root could have changed any trust file in that directory, including other users' files, and added keys. Fixing the ownership would keep such keys. Move the whole tree out of `/etc` in one step, then enroll each phone again with `syauth pair --force`:
 
   ```sh
-  sudo chown root:root /etc/syauth /etc/syauth/trusted
-  sudo chmod 0755 /etc/syauth /etc/syauth/trusted
-  sudo find /etc/syauth/trusted -mindepth 1 -delete
+  sudo mv /etc/syauth /root/syauth-untrusted
   syauth pair --force
   ```
 
-  Re-pairing passes the key negotiated with the phone to `sudo syauth trust`. Don't use `sudo syauth trust --id` here: it copies the key from `/var/lib/syauth/bonds.toml`, which your account can write and which may have been changed too. PAM falls back to the password for each user until their phone is enrolled again.
+  Only root can create entries in `/etc`, so nobody can put the directory back. While it is missing, PAM trusts no phone and falls back to the password for every user. Re-pairing creates a fresh root-owned tree and passes the key negotiated with the phone to `sudo syauth trust`. Don't use `sudo syauth trust --id` here: it copies the key from `/var/lib/syauth/bonds.toml`, which your account can write and which may have been changed too. Every other user with a phone pairs it again the same way. Delete `/root/syauth-untrusted` afterwards.
 
 ## The phone is bonded but does not receive requests
 
