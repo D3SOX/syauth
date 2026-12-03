@@ -118,6 +118,10 @@ pub const REASON_UNTRUSTED: &str = "untrusted-phone";
 /// unreadable.
 pub const REASON_TRUST_STORE_ERROR: &str = "trust-store-error";
 
+/// Reason recorded when the calling process's command line is unknown, so
+/// the phone could not show what it approves.
+pub const REASON_NO_COMMAND_LINE: &str = "no-command-line";
+
 /// Reason recorded when the request context is too long for one challenge.
 /// The phone would have to show a shortened request, so PAM falls back.
 pub const REASON_CONTEXT_TOO_LONG: &str = "context-too-long";
@@ -276,6 +280,12 @@ pub(crate) fn authenticate_inner(
     let peer_id = key.peer_id();
 
     // -- step 2: fresh nonce and the context the phone shows -----------
+    if request.context.command.is_empty() {
+        return AuthOutcome::AuthInfoUnavail {
+            reason: REASON_NO_COMMAND_LINE,
+            peer_id: Some(peer_id),
+        };
+    }
     let Some(payload) = request.context.encode() else {
         return AuthOutcome::AuthInfoUnavail {
             reason: REASON_CONTEXT_TOO_LONG,
@@ -750,6 +760,18 @@ mod tests {
         long.context.command = format!("sudo sh -c '{}'", "x".repeat(syauth_core::MAX_CONTEXT_LEN));
         let outcome = authenticate_inner(&cfg, &long, |_, _, _, _| panic!("must not contact the daemon"));
         assert_eq!(outcome.reason(), REASON_CONTEXT_TOO_LONG);
+        assert_eq!(outcome.to_pam_code(), PAM_AUTHINFO_UNAVAIL);
+    }
+
+    /// An unreadable command line is never approved as an empty one.
+    #[test]
+    fn an_unknown_command_line_falls_back_without_contacting_the_daemon() {
+        let tmp = make_tempdir_0o700();
+        let (cfg, _) = setup(&tmp, true);
+        let mut unknown = request();
+        unknown.context.command.clear();
+        let outcome = authenticate_inner(&cfg, &unknown, |_, _, _, _| panic!("must not contact the daemon"));
+        assert_eq!(outcome.reason(), REASON_NO_COMMAND_LINE);
         assert_eq!(outcome.to_pam_code(), PAM_AUTHINFO_UNAVAIL);
     }
 

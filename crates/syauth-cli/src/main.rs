@@ -26,7 +26,7 @@ use syauth_cli::{
     pair_backend::BluerPairBackend,
     revoke::{RevokeOpts, run_revoke},
     status::{StatusOpts, run_status},
-    trust::{TrustOpts, UntrustOpts, run_privileged, run_trust, run_untrust},
+    trust::{TrustOpts, UntrustOpts, desktop_user, run_privileged, run_trust, run_untrust},
     uninstall_pam::{self, UninstallOpts, UninstallOutcome},
 };
 use syauth_core::SigningKey;
@@ -142,7 +142,7 @@ async fn run_pair_cli(opts: &PairOpts) -> Result<()> {
         let pubkey: String = pubkey.iter().map(|b| format!("{b:02x}")).collect();
         println!("authorizing the phone for PAM; sudo may ask for your password");
         if !run_privileged(&["trust", "--id", &peer_id, "--pubkey", &pubkey, "--bond-dir", &bond_dir]) {
-            eprintln!("warning: phone is paired but not trusted; run `sudo syauth trust --id {peer_id}`");
+            eprintln!("warning: phone {peer_id} is paired but PAM does not trust it yet; pair again with `syauth pair --force`");
         }
     }
     Ok(())
@@ -155,11 +155,11 @@ async fn run_doctor_cli(opts: &DoctorOpts) -> Result<()> {
 /// Whether the invoking user's root-owned trust file may list `peer_id`. The
 /// file is normally world-readable, so this usually needs no privileges.
 fn may_be_trusted(peer_id: &str) -> bool {
-    let Ok(Some(user)) = nix::unistd::User::from_uid(nix::unistd::getuid()) else {
+    let Some(user) = desktop_user() else {
         return true;
     };
     // Only a readable file without the key proves PAM won't accept it.
-    syauth_core::load_trusted(std::path::Path::new(syauth_core::DEFAULT_TRUST_DIR), &user.name, 0)
+    syauth_core::load_trusted(std::path::Path::new(syauth_core::DEFAULT_TRUST_DIR), &user, 0)
         .map_or(true, |keys| keys.iter().any(|k| k.peer_id() == peer_id))
 }
 

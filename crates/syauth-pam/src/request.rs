@@ -34,7 +34,8 @@ impl AuthRequest {
     }
 }
 
-/// The calling process (e.g. `sudo pacman -Syu`) as one quoted line.
+/// The calling process (e.g. `sudo pacman -Syu`) as one quoted line, or an
+/// empty string when it cannot be read, which makes PAM fall back.
 fn own_command_line() -> String {
     command_line(&std::fs::read("/proc/self/cmdline").unwrap_or_default())
 }

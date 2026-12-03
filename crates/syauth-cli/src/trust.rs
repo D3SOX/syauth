@@ -203,14 +203,25 @@ pub fn run_untrust(opts: &UntrustOpts, writer: &mut dyn Write) -> Result<(), Tru
     Ok(())
 }
 
+/// The desktop user whose trust file `pair` and `revoke` edit: the user who
+/// ran `sudo` when running as root through it, otherwise the real user.
+#[must_use]
+pub fn desktop_user() -> Option<String> {
+    if euid() == 0
+        && let Ok(name) = std::env::var("SUDO_USER")
+    {
+        return Some(name);
+    }
+    nix::unistd::User::from_uid(nix::unistd::getuid()).ok().flatten().map(|u| u.name)
+}
+
 /// Run `syauth <args>` as root through `sudo` for the invoking user.
 /// Returns whether the command succeeded.
 pub fn run_privileged(args: &[&str]) -> bool {
     let Ok(exe) = std::env::current_exe() else {
         return false;
     };
-    let user = nix::unistd::User::from_uid(nix::unistd::getuid()).ok().flatten().map(|u| u.name);
-    let Some(user) = user else {
+    let Some(user) = desktop_user() else {
         return false;
     };
     let mut command = if euid() == 0 { Command::new(&exe) } else { Command::new("sudo") };
