@@ -61,6 +61,6 @@ syauth doctor --json
 systemctl --user status syauth-presenced --no-pager
 ```
 
-Source: [CLI dispatch](https://github.com/D3SOX/syauth/blob/648375e/crates/syauth-cli/src/main.rs), [PAM installer](https://github.com/D3SOX/syauth/blob/648375e/crates/syauth-cli/src/install_pam.rs), [daemon options](https://github.com/D3SOX/syauth/blob/648375e/crates/syauth-presenced/src/main.rs). `daemon.transport_ready` reports controller and advertisement health, sampled every two seconds. A missing or null value means the daemon cannot report transport health. This field does not report phone presence.
+Source: [CLI dispatch](https://github.com/D3SOX/syauth/blob/799c3b1/crates/syauth-cli/src/main.rs), [PAM installer](https://github.com/D3SOX/syauth/blob/799c3b1/crates/syauth-cli/src/install_pam.rs), [daemon options](https://github.com/D3SOX/syauth/blob/799c3b1/crates/syauth-presenced/src/main.rs). `daemon.transport_ready` reports controller and advertisement health, sampled every two seconds. A missing or null value means the daemon cannot report transport health. This field does not report phone presence.
 
 <!-- Structure: Diátaxis reference; original prose for syauth. -->

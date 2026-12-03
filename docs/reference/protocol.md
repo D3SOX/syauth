@@ -1,6 +1,6 @@
 # Protocol reference
 
-This reference describes the active persistent-daemon unlock path at source revision `648375e`. General frame helpers and older design diagrams do not by themselves describe every runtime message.
+This reference describes the active persistent-daemon unlock path at source revision `799c3b1`. General frame helpers and older design diagrams do not by themselves describe every runtime message.
 
 ## BLE roles
 
@@ -102,6 +102,6 @@ Before contacting the daemon, PAM returns `PAM_AUTHINFO_UNAVAIL` with `untrusted
 
 `denied` exists in the RPC taxonomy; the current phone Cancel wire value follows the `bad-signature` path. Socket or decoding failure also maps to unavailable. The surrounding PAM stack controls fallback and final access.
 
-Source: [UUIDs and session derivation](https://github.com/D3SOX/syauth/blob/648375e/crates/syauth-transport/src/bluez.rs), [frame layout](https://github.com/D3SOX/syauth/blob/648375e/crates/syauth-core/src/frame.rs), [challenge state machine](https://github.com/D3SOX/syauth/blob/648375e/crates/syauth-presenced/src/orchestrator.rs), [RPC types](https://github.com/D3SOX/syauth/blob/648375e/crates/syauth-presenced/src/rpc.rs), [PAM mapping](https://github.com/D3SOX/syauth/blob/648375e/crates/syauth-pam/src/auth.rs).
+Source: [UUIDs and session derivation](https://github.com/D3SOX/syauth/blob/799c3b1/crates/syauth-transport/src/bluez.rs), [frame layout](https://github.com/D3SOX/syauth/blob/799c3b1/crates/syauth-core/src/frame.rs), [challenge state machine](https://github.com/D3SOX/syauth/blob/799c3b1/crates/syauth-presenced/src/orchestrator.rs), [RPC types](https://github.com/D3SOX/syauth/blob/799c3b1/crates/syauth-presenced/src/rpc.rs), [PAM mapping](https://github.com/D3SOX/syauth/blob/799c3b1/crates/syauth-pam/src/auth.rs).
 
 <!-- Structure: Diátaxis reference; original prose for syauth. -->
