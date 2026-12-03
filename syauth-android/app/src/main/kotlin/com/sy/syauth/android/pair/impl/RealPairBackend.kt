@@ -584,26 +584,6 @@ public class RealPairBackend(
     }
 
     /**
-     * Called by the bond-state receiver when the OS reaches
-     * `BOND_BONDED`. Drives the post-bond pubkey exchange and
-     * resolves the [CompletableDeferred] with the eventual
-     * [LescResult].
-     *
-     * Runs the GATT exchange off the main thread because the
-     * receiver's `onReceive` callback fires on the main looper.
-     * `AndroidPairGattExchange.exchangePubkeys` blocks on
-     * `CountDownLatch.await` waiting for `BluetoothGattCallback`
-     * dispatches, and those callbacks also default to the main
-     * thread — running the exchange inline deadlocks the
-     * service-discovery + characteristic-read/write path. The
-     * 6-second `l2c_link_timeout: All channels closed` we saw
-     * post-`BOND_BONDED` in the 2026-05-17 run was exactly this:
-     * the link came up encrypted, but the main thread was wedged
-     * inside `exchangePubkeys` so no GATT traffic ever flowed, and
-     * BlueZ's idle timeout dropped the link before service discovery
-     * resolved.
-     */
-    /**
      * Hand the outcome to the ViewModel. Failures used to complete only
      * [lescResultDeferred], which production never awaits, so the screen
      * stayed on [LESC_PENDING_PLACEHOLDER] after a failed OS bond. The
@@ -637,6 +617,26 @@ public class RealPairBackend(
         resolve(LescResult.Failed(reason))
     }
 
+    /**
+     * Called by the bond-state receiver when the OS reaches
+     * `BOND_BONDED`. Drives the post-bond pubkey exchange and
+     * resolves the [CompletableDeferred] with the eventual
+     * [LescResult].
+     *
+     * Runs the GATT exchange off the main thread because the
+     * receiver's `onReceive` callback fires on the main looper.
+     * `AndroidPairGattExchange.exchangePubkeys` blocks on
+     * `CountDownLatch.await` waiting for `BluetoothGattCallback`
+     * dispatches, and those callbacks also default to the main
+     * thread — running the exchange inline deadlocks the
+     * service-discovery + characteristic-read/write path. The
+     * 6-second `l2c_link_timeout: All channels closed` we saw
+     * post-`BOND_BONDED` in the 2026-05-17 run was exactly this:
+     * the link came up encrypted, but the main thread was wedged
+     * inside `exchangePubkeys` so no GATT traffic ever flowed, and
+     * BlueZ's idle timeout dropped the link before service discovery
+     * resolved.
+     */
     private fun onBondedFromReceiver(address: String) {
         val picked = pickedAddress
         if (picked != null && !picked.equals(address, ignoreCase = true)) {

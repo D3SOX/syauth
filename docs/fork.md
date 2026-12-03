@@ -9,7 +9,7 @@ This site documents [D3SOX/syauth](https://github.com/D3SOX/syauth), a fork of [
 - **Combined sudo prompt.** With `terminal_prompt`, sudo accepts a password while phone approval waits. Approval finishes without Enter, and submitting a password dismisses the phone request. `pwfeedback` shows asterisks. See [password entry while phone approval waits](pam.md#password-entry-while-phone-approval-waits).
 - **Live lockscreen status.** On Plasma 6.8, the lockscreen shows whether the phone is connected and when an approval is pending. See [live phone status](pam.md#live-phone-status-on-the-lockscreen).
 - **Approval cancellation.** A password submission or host cancellation closes the pending approval on the phone. See [approval cancellation](cancellation.md).
-- **Update check.** An optional pacman hook checks the PAM files, package versions, and module dependencies after updates. See [Arch package update checks](arch-update-check.md).
+- **Packaged update check.** Upstream has the optional pacman hook that checks the PAM files, package versions, and module dependencies after updates. The fork's package ships the checker as `/usr/lib/syauth/check-pam-update`, and `sh /usr/lib/syauth/install.sh update-check` enables the hook. See [Arch package update checks](arch-update-check.md).
 
 ## Connection recovery
 
