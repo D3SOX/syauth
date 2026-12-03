@@ -120,7 +120,15 @@ fn sign_request(req: &Request) -> Vec<u8> {
 }
 
 fn req() -> AuthRequest {
-    AuthRequest::new("alice".into(), "sudo".into(), "/dev/pts/0".into())
+    AuthRequest {
+        user: "alice".into(),
+        context: syauth_core::AuthContext {
+            service: "sudo".into(),
+            user: "alice".into(),
+            tty: "/dev/pts/0".into(),
+            command: "sudo true".into(),
+        },
+    }
 }
 
 /// Tempdir with 0o700 perms (SPEC §4.4 — BondStore::save refuses

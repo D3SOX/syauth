@@ -204,7 +204,15 @@ fn end_to_end_against_real_daemon_binary() {
     wait_for_socket(&socket_path);
 
     let cfg = Config::for_tests(tmp.path()).with_socket_path(socket_path.clone());
-    let request = AuthRequest::new("alice".into(), "sudo".into(), "/dev/pts/0".into());
+    let request = AuthRequest {
+        user: "alice".into(),
+        context: syauth_core::AuthContext {
+            service: "sudo".into(),
+            user: "alice".into(),
+            tty: "/dev/pts/0".into(),
+            command: "sudo true".into(),
+        },
+    };
     // Without a trust entry PAM never challenges the phone.
     assert_eq!(auth::authenticate(&cfg, &request).reason(), auth::REASON_UNTRUSTED);
     save_trusted(

@@ -27,11 +27,7 @@ syauth list
 syauth status --json
 ```
 
-The desktop should contain an active bond, and `syauth doctor` should not print an `untrusted_phone_` line. If `sudo` failed during pairing, trust the phone afterwards:
-
-```sh
-sudo syauth trust --id <peer_id>
-```
+The desktop should contain an active bond, and `syauth doctor` should not print an `untrusted_phone_` line. If `sudo` failed during pairing, run `syauth pair --force` again. `sudo syauth trust --id <peer_id>` also works right after pairing, but it copies the key from the bond store your account can write.
 
 The desktop should contain an active bond. For connection readiness, look for the phone's successful notification descriptor write and the desktop's `phone subscribed` log; a bond record by itself does not establish a live connection.
 

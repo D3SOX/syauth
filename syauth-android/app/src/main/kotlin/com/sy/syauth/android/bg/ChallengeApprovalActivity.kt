@@ -564,8 +564,22 @@ internal fun buildPromptInfo(
         .apply { context?.detail()?.takeIf { it.isNotEmpty() }?.let(::setDescription) }
         .setAllowedAuthenticators(STRONG_AUTHENTICATOR)
         .setNegativeButtonText(negative)
-        .setConfirmationRequired(false)
+        // Face unlock can authorize as soon as the prompt opens; require an
+        // explicit tap so the user reads the request before signing.
+        .setConfirmationRequired(true)
         .build()
+}
+
+/**
+ * Sign [challenge] only with the [issued] `Signature` this request's prompt
+ * authorized. AndroidX delivers results to the newest prompt's callback, so
+ * a result from a replaced prompt carries another request's authorization
+ * and must not sign this challenge. Returns `null` in that case.
+ */
+internal fun signApprovedChallenge(returned: Signature?, issued: Signature, challenge: ByteArray): ByteArray? {
+    if (returned !== issued) return null
+    issued.update(challenge)
+    return issued.sign()
 }
 
 /**
@@ -651,16 +665,17 @@ internal class AndroidBiometricGate(
         val executor = ContextCompat.getMainExecutor(activity)
         val authCallback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                val sig = result.cryptoObject?.signature
-                if (sig == null) {
-                    callback.onFailed("crypto object missing signature")
-                    return
-                }
                 val bytes = runCatching {
-                    sig.update(challengeBytes)
-                    sig.sign()
+                    signApprovedChallenge(result.cryptoObject?.signature, signature, challengeBytes)
                 }.getOrElse {
                     callback.onFailed("sign failed: ${it.message}")
+                    return
+                }
+                if (bytes == null) {
+                    // A replaced prompt's result: keep this request pending on
+                    // the Authorize/Disallow screen instead of denying it.
+                    Log.w(APPROVAL_LOG_TAG, "ignoring biometric result of a replaced request peer=$peerId")
+                    callback.onDismissed()
                     return
                 }
                 callback.onSucceeded(bytes)

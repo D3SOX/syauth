@@ -7,7 +7,8 @@
 //!
 //! Encoding: UTF-8 lines, the first being [`CONTEXT_MAGIC`], followed by
 //! `key=value` lines. Values never contain control or bidirectional
-//! formatting characters.
+//! formatting characters. A context longer than [`MAX_CONTEXT_LEN`] is not
+//! encoded at all, so PAM falls back instead of signing a shortened request.
 
 /// First line of every context payload.
 pub const CONTEXT_MAGIC: &str = "syauth-ctx/1";
@@ -16,12 +17,6 @@ pub const CONTEXT_MAGIC: &str = "syauth-ctx/1";
 /// header and tag plus payload) within one notification at a 247-byte ATT
 /// MTU.
 pub const MAX_CONTEXT_LEN: usize = 200;
-
-/// Maximum bytes kept for the service, user, and terminal fields.
-const SHORT_FIELD_MAX: usize = 32;
-
-/// Marker appended to a shortened value.
-const ELLIPSIS: &str = "…";
 
 /// What a PAM conversation asks the phone to approve.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -43,18 +38,21 @@ impl AuthContext {
         argv.iter().map(|a| shell_quote(a.as_ref())).collect::<Vec<_>>().join(" ")
     }
 
-    /// Encode as a payload of at most [`MAX_CONTEXT_LEN`] bytes. The
-    /// command receives whatever space the other fields leave.
+    /// Encode the full context, or `None` when it exceeds
+    /// [`MAX_CONTEXT_LEN`] bytes. Nothing is shortened: the phone must show
+    /// everything its signature approves.
     #[must_use]
-    pub fn encode(&self) -> Vec<u8> {
+    pub fn encode(&self) -> Option<Vec<u8>> {
         let mut out = String::from(CONTEXT_MAGIC);
-        for (key, value) in [("service", &self.service), ("user", &self.user), ("tty", &self.tty)] {
-            out.push_str(&format!("\n{key}={}", truncate(&sanitize(value), SHORT_FIELD_MAX)));
+        for (key, value) in [
+            ("service", &self.service),
+            ("user", &self.user),
+            ("tty", &self.tty),
+            ("command", &self.command),
+        ] {
+            out.push_str(&format!("\n{key}={}", sanitize(value)));
         }
-        out.push_str("\ncommand=");
-        let budget = MAX_CONTEXT_LEN.saturating_sub(out.len());
-        out.push_str(&truncate(&sanitize(&self.command), budget));
-        out.into_bytes()
+        (out.len() <= MAX_CONTEXT_LEN).then(|| out.into_bytes())
     }
 }
 
@@ -81,19 +79,6 @@ fn sanitize(value: &str) -> String {
         .collect()
 }
 
-/// Shorten `value` to at most `max` bytes on a character boundary, marking
-/// any cut with [`ELLIPSIS`].
-fn truncate(value: &str, max: usize) -> String {
-    if value.len() <= max {
-        return value.to_owned();
-    }
-    let mut end = max.saturating_sub(ELLIPSIS.len());
-    while !value.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{ELLIPSIS}", &value[..end])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,7 +94,7 @@ mod tests {
 
     #[test]
     fn encodes_fields_in_order() {
-        let text = String::from_utf8(ctx("sudo pacman -Syu").encode()).expect("utf8");
+        let text = String::from_utf8(ctx("sudo pacman -Syu").encode().expect("fits")).expect("utf8");
         assert_eq!(
             text,
             "syauth-ctx/1\nservice=sudo\nuser=alice\ntty=/dev/pts/3\ncommand=sudo pacman -Syu"
@@ -124,22 +109,18 @@ mod tests {
 
     #[test]
     fn neutralizes_control_and_bidi_characters() {
-        let text = String::from_utf8(ctx("rm\nservice=fake \u{202e}txt.exe \u{061c}-1").encode()).expect("utf8");
+        let text = String::from_utf8(ctx("rm\nservice=fake \u{202e}txt.exe \u{061c}-1").encode().expect("fits")).expect("utf8");
         assert_eq!(text.lines().count(), 5);
         assert!(text.ends_with("command=rm?service=fake ?txt.exe ?-1"), "{text}");
     }
 
     #[test]
-    fn caps_length_and_marks_truncation() {
-        let long = "é".repeat(400);
-        let payload = ctx(&long).encode();
-        assert!(payload.len() <= MAX_CONTEXT_LEN);
-        let text = String::from_utf8(payload).expect("truncation keeps utf8");
-        assert!(text.ends_with(ELLIPSIS));
-
+    fn refuses_contexts_that_do_not_fit() {
+        let header = ctx("").encode().expect("fits").len();
+        assert!(ctx(&"x".repeat(MAX_CONTEXT_LEN - header)).encode().is_some());
+        assert!(ctx(&"x".repeat(MAX_CONTEXT_LEN - header + 1)).encode().is_none());
         let mut wide = ctx("ls");
-        wide.user = "u".repeat(100);
-        let text = String::from_utf8(wide.encode()).expect("utf8");
-        assert!(text.contains(&format!("user={}{ELLIPSIS}\n", "u".repeat(SHORT_FIELD_MAX - ELLIPSIS.len()))));
+        wide.user = "u".repeat(MAX_CONTEXT_LEN);
+        assert!(wide.encode().is_none());
     }
 }

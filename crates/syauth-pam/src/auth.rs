@@ -118,6 +118,10 @@ pub const REASON_UNTRUSTED: &str = "untrusted-phone";
 /// unreadable.
 pub const REASON_TRUST_STORE_ERROR: &str = "trust-store-error";
 
+/// Reason recorded when the request context is too long for one challenge.
+/// The phone would have to show a shortened request, so PAM falls back.
+pub const REASON_CONTEXT_TOO_LONG: &str = "context-too-long";
+
 // =============================================================================
 // AuthOutcome — the verdict the C-extern boundary maps to PAM return codes.
 // =============================================================================
@@ -272,6 +276,12 @@ pub(crate) fn authenticate_inner(
     let peer_id = key.peer_id();
 
     // -- step 2: fresh nonce and the context the phone shows -----------
+    let Some(payload) = request.context.encode() else {
+        return AuthOutcome::AuthInfoUnavail {
+            reason: REASON_CONTEXT_TOO_LONG,
+            peer_id: Some(peer_id),
+        };
+    };
     let mut nonce = [0u8; NONCE_LEN];
     if getrandom_fill(&mut nonce).is_err() {
         return AuthOutcome::AuthInfoUnavail {
@@ -282,7 +292,7 @@ pub(crate) fn authenticate_inner(
     let challenge = Frame {
         version: SYAUTH_WIRE_VERSION_V1,
         nonce,
-        payload: request.context.encode(),
+        payload,
         tag: [0u8; TAG_LEN],
     };
     let wire = Request::Challenge {
@@ -651,7 +661,7 @@ mod tests {
             panic!("expected a challenge");
         };
         assert_eq!(sent, peer_id);
-        assert_eq!(payload, request().context.encode());
+        assert_eq!(Some(payload), request().context.encode());
     }
 
     /// The forum-reported attack: a process running as the user replaces
@@ -728,6 +738,18 @@ mod tests {
         let (cfg, _) = setup(&tmp, false);
         let outcome = authenticate_inner(&cfg, &request(), |_, _, _, _| panic!("must not contact the daemon"));
         assert_eq!(outcome.reason(), REASON_UNTRUSTED);
+        assert_eq!(outcome.to_pam_code(), PAM_AUTHINFO_UNAVAIL);
+    }
+
+    /// A command too long to show in full is never sent for approval.
+    #[test]
+    fn an_overlong_context_falls_back_without_contacting_the_daemon() {
+        let tmp = make_tempdir_0o700();
+        let (cfg, _) = setup(&tmp, true);
+        let mut long = request();
+        long.context.command = format!("sudo sh -c '{}'", "x".repeat(syauth_core::MAX_CONTEXT_LEN));
+        let outcome = authenticate_inner(&cfg, &long, |_, _, _, _| panic!("must not contact the daemon"));
+        assert_eq!(outcome.reason(), REASON_CONTEXT_TOO_LONG);
         assert_eq!(outcome.to_pam_code(), PAM_AUTHINFO_UNAVAIL);
     }
 

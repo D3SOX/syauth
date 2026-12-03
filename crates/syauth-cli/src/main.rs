@@ -152,21 +152,22 @@ async fn run_doctor_cli(opts: &DoctorOpts) -> Result<()> {
     run_doctor(opts).await.map_err(Into::into)
 }
 
-/// Whether the invoking user's root-owned trust file lists `peer_id`. The
-/// file is world-readable, so this needs no privileges.
-fn is_trusted(peer_id: &str) -> bool {
+/// Whether the invoking user's root-owned trust file may list `peer_id`. The
+/// file is normally world-readable, so this usually needs no privileges.
+fn may_be_trusted(peer_id: &str) -> bool {
     let Ok(Some(user)) = nix::unistd::User::from_uid(nix::unistd::getuid()) else {
-        return false;
+        return true;
     };
+    // Only a readable file without the key proves PAM won't accept it.
     syauth_core::load_trusted(std::path::Path::new(syauth_core::DEFAULT_TRUST_DIR), &user.name, 0)
-        .is_ok_and(|keys| keys.iter().any(|k| k.peer_id() == peer_id))
+        .map_or(true, |keys| keys.iter().any(|k| k.peer_id() == peer_id))
 }
 
 fn run_revoke_cli(opts: &RevokeOpts) -> Result<()> {
     run_revoke(opts)?;
-    if is_trusted(&opts.id) && !run_privileged(&["untrust", "--id", &opts.id]) {
-        eprintln!(
-            "warning: could not remove the phone from the PAM trust file; run `sudo syauth untrust --id {}`",
+    if may_be_trusted(&opts.id) && !run_privileged(&["untrust", "--id", &opts.id]) {
+        anyhow::bail!(
+            "the bond is revoked, but PAM still trusts the phone; run `sudo syauth untrust --id {}`",
             opts.id
         );
     }

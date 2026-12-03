@@ -186,13 +186,6 @@ impl Config {
         self
     }
 
-    /// Builder: override the trust directory.
-    #[must_use]
-    pub fn with_trust_dir(mut self, trust_dir: PathBuf) -> Self {
-        self.trust_dir = trust_dir;
-        self
-    }
-
     /// Builder: override the socket path.
     #[must_use]
     pub fn with_socket_path(mut self, socket_path: PathBuf) -> Self {

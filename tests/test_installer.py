@@ -58,8 +58,7 @@ class InstallerFixture(unittest.TestCase):
 
     def packaged_files(self):
         """Lay out what the syauth package installs below the private root."""
-        self.write(self.root / "usr/bin/syauth", '#!/bin/sh\nprintf "syauth %s\\n" "$*" >> "$LOG"\n'
-                   'if [ "$1" = list ]; then printf "%b" "${SYAUTH_FAKE_LIST:-}"; fi\n', 0o755)
+        self.write(self.root / "usr/bin/syauth", '#!/bin/sh\nprintf "syauth %s\\n" "$*" >> "$LOG"\n', 0o755)
         helper = self.root / "usr/lib/syauth/install-kde-status"
         helper.parent.mkdir(parents=True)
         shutil.copyfile(REPO / "scripts/install-kde-status.py", helper)
@@ -124,14 +123,6 @@ esac''')
 
 
 class DesktopInstallTests(InstallerFixture):
-    def test_desktop_install_trusts_phones_paired_before_the_trust_file(self):
-        self.env["SYAUTH_FAKE_LIST"] = "aaaa\\tPixel\\tbonded\\t2026-01-01\\nbbbb\\tOld\\trevoked:lost\\t2026-01-01\\n"
-        self.run_installer("--desktop")
-        user = subprocess.check_output(["id", "-un"], text=True).strip()
-        commands = self.commands()
-        self.assertIn(f"syauth trust --id aaaa --user {user}", commands)
-        self.assertFalse(any("--id bbbb" in c for c in commands), commands)
-
     def test_desktop_install_configures_pam_status_and_daemon_from_the_release_package(self):
         result = self.run_installer("--desktop", "--phone-address", "aa:bb:cc:dd:ee:ff")
         sudo = (self.root / "etc/pam.d/sudo").read_text()

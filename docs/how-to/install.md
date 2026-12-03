@@ -189,6 +189,8 @@ systemctl --user enable --now syauth-presenced.service
 
 ## Install the Android app
 
+The desktop and the app must come from the same release. A desktop from syauth 0.4.0 or later sends a request description that older apps ignore, so phone approval times out until the app is updated too. If you build the desktop from source, build the app from the same checkout with `install.sh --source --android <serial>`.
+
 Download the [signed Android APK](https://github.com/D3SOX/syauth/releases/download/v0.3.1/syauth-0.3.1-android.apk). Verify the downloaded file against its GitHub digest before opening it on your phone, or install it with ADB:
 
 ```sh

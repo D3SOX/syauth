@@ -22,13 +22,15 @@ If the caller cannot resolve the desktop user's runtime directory, use an explic
 
 ## The phone is paired but sudo never asks it
 
-PAM contacts the phone only if `/etc/syauth/trusted/<user>` lists it. Without an entry, PAM logs `reason=untrusted-phone` and falls through to the password. `syauth doctor` prints an `untrusted_phone_<peer_id>` line with the fix:
+PAM contacts the phone only if `/etc/syauth/trusted/<user>` lists it. Without an entry, PAM logs `reason=untrusted-phone` and falls through to the password, and `syauth doctor` prints an `untrusted_phone_<peer_id>` line. Phones paired with syauth 0.3.1 or older have no entry. Pair the phone again:
 
 ```sh
-sudo syauth trust --id <peer_id>
+syauth pair --force
 ```
 
-Phones paired with syauth 0.3.1 or older are not in the trust file until you run that command once, or rerun `install.sh --desktop`, which trusts every bonded phone. A `trust_store=error` line or `reason=trust-store-error` in the journal means PAM rejected the trust file; `syauth doctor` prints the reason.
+Pairing hands the key negotiated with the phone to `sudo syauth trust`. `sudo syauth trust --id <peer_id>` also adds an entry, but it copies the key from `/var/lib/syauth/bonds.toml`, which your account can write. Use it only if nothing else could have changed that file since you paired.
+
+If a long command makes PAM log `reason=context-too-long`, it fell back to the password because the phone could not show the whole command. A `trust_store=error` line or `reason=trust-store-error` in the journal means PAM rejected the trust file; `syauth doctor` prints the reason.
 
 - If it names a line, that line is not `<64 hex digits> <name>`. Fix or delete the line with `sudoedit /etc/syauth/trusted/$USER`.
 - If it says a path must be owned by uid 0 and not be writable by group or others, someone other than root could have changed any trust file in that directory, including other users' files, and added keys. Fixing the ownership would keep such keys. Move the whole tree out of `/etc` in one step, then enroll each phone again with `syauth pair --force`:

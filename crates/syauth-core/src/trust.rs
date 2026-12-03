@@ -132,7 +132,8 @@ fn check_owner(path: &Path, meta: &fs::Metadata, owner: u32) -> Result<(), Trust
 /// Any [`TrustError`]; callers must treat an error as "no trusted key".
 pub fn load_trusted(dir: &Path, user: &str, owner: u32) -> Result<Vec<TrustedKey>, TrustError> {
     let path = trust_file_path(dir, user)?;
-    if !dir.exists() {
+    // `exists()` would also report false for a directory we may not search.
+    if !dir.try_exists().map_err(io_err(dir))? {
         return Ok(Vec::new());
     }
     for ancestor in [dir.parent(), Some(dir)].into_iter().flatten() {
@@ -276,6 +277,23 @@ mod tests {
     fn missing_directory_is_empty() {
         let (_root, dir) = secure_tree();
         assert!(load_trusted(&dir, "bob", uid()).expect("load").is_empty());
+    }
+
+    #[test]
+    fn an_unsearchable_directory_is_an_error_not_an_empty_list() {
+        let (root, dir) = secure_tree();
+        save_trusted(&dir, "alice", &[key(1, "x")]).expect("save");
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o000)).expect("chmod");
+        let result = load_trusted(&dir, "alice", uid());
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(TRUST_DIR_MODE)).expect("restore");
+        if nix_is_root() {
+            return;
+        }
+        assert!(result.is_err(), "{result:?}");
+    }
+
+    fn nix_is_root() -> bool {
+        uid() == 0
     }
 
     #[test]

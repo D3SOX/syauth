@@ -545,13 +545,9 @@ desktop_install() {
     run systemctl --user daemon-reload
     run systemctl --user enable --now syauth-presenced
     run systemctl --user restart syauth-presenced
-    # PAM accepts only phones listed in the root-owned trust file. Trust the
-    # phones paired before that requirement existed; `trust` is idempotent.
-    for di_peer in $("$cli" list | awk -F '\t' '$3 == "bonded" { print $1 }'); do
-        run sudo "$cli" trust --id "$di_peer" --user "$user"
-    done
     echo "Installed. Open a new lockscreen to see live phone status. Test sudo with 'sudo -k' followed by 'sudo -i'."
     echo 'Pair a new phone with: install.sh pair'
+    echo 'Phones paired with syauth 0.3.x or older stay unused until you re-pair them once with: syauth pair --force'
     echo 'After testing phone and password authentication, enable the pacman checker with: install.sh update-check'
 }
 

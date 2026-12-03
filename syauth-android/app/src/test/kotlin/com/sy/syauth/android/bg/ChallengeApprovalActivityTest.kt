@@ -146,5 +146,6 @@ class ChallengeApprovalActivityTest {
         val info = activity.buildPromptInfoForTest()
         assertEquals("alex-desktop: sudo for alice", info.subtitle)
         assertEquals("sudo pacman -Syu\non /dev/pts/3", info.description)
+        assertTrue("face approval needs an explicit tap after reading the request", info.isConfirmationRequired)
     }
 }

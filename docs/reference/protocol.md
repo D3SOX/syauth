@@ -58,7 +58,7 @@ tag = BLAKE3_keyed_hash(bond_key, body)[0:16]
 wire = body || tag
 ```
 
-The frame format allows payloads up to 4,096 bytes. The PAM module caps the context at 200 bytes so a challenge fits one notification at a 247-byte ATT MTU. The Android companion verifies the tag, removes it, and passes the body to the approval activity.
+The frame format allows payloads up to 4,096 bytes. The PAM module sends contexts of at most 200 bytes. A full-length challenge is 233 bytes and needs an ATT MTU of at least 236, because BlueZ cuts notifications at MTU minus 3 bytes and the phone then rejects the frame's tag. BlueZ offers a 517-byte MTU when it exchanges the MTU with the phone, unless `ExchangeMTU` in `/etc/bluetooth/main.conf` lowers it; the companion app does not call `requestMtu()` itself. On a link with a smaller MTU, long requests time out and PAM falls back to the password. The Android companion verifies the tag, removes it, and passes the body to the approval activity.
 
 ### Request context
 
@@ -72,7 +72,7 @@ tty=<PAM_TTY>
 command=<command line of the process that called PAM>
 ```
 
-PAM replaces control and bidirectional formatting characters with `?`, shell-quotes arguments that contain spaces or special characters, and shortens long values with a trailing `…`. The phone shows the context in the biometric prompt. It also accepts an empty payload from desktops released before the context existed and the payload `cancel`, which dismisses a pending prompt with the same nonce. It ignores any other payload.
+PAM replaces control and bidirectional formatting characters with `?` and shell-quotes arguments that contain spaces or special characters. It never shortens a value. If the context exceeds 200 bytes, PAM returns `PAM_AUTHINFO_UNAVAIL` with `context-too-long` without contacting the daemon. The phone shows the context in the biometric prompt. It also accepts an empty payload from desktops released before the context existed and the payload `cancel`, which dismisses a pending prompt with the same nonce. It ignores any other payload.
 
 ## Phone response
 

@@ -810,7 +810,7 @@ pub fn write_keyvalue(writer: &mut dyn Write, report: &DoctorReport) -> Result<(
         writeln!(writer, "phone_key_changed_{}={}", peer.peer_id, peer.hint)?;
     }
     for peer_id in &report.untrusted_phones {
-        writeln!(writer, "untrusted_phone_{peer_id}=run `sudo syauth trust --id {peer_id}`")?;
+        writeln!(writer, "untrusted_phone_{peer_id}=re-pair with `syauth pair --force`")?;
     }
     if let Some(error) = &report.trust_store_error {
         writeln!(writer, "trust_store=error: {error}")?;
