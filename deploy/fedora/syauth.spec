@@ -1,4 +1,4 @@
-# Fedora RPM spec for syauth v0.3.1 (roadmap item S-021).
+# Fedora RPM spec for syauth v0.4.0 (roadmap item S-021).
 #
 # This spec ships the Linux desktop side of syauth — the PAM cdylib
 # under %%{_libdir}/security/pam_syauth.so (mode 0644 per SPEC §6 +
@@ -12,7 +12,7 @@
 # phone. Built under `mock -r fedora-%%{fedora}-x86_64 deploy/fedora/syauth.spec`
 # or via `make rpm` (which gates on `which mock`).
 
-%global package_version 0.3.1
+%global package_version 0.4.0
 %global rpm_release 5
 %global debug_package %{nil}
 %global min_fedora 39
@@ -164,6 +164,11 @@ fi
 %{_mandir}/man8/syauth.8.gz
 
 %changelog
+* Thu Dec 03 2026 syauth contributors <maintainers@example.invalid> - 0.4.0-5
+- Verify the phone's signature in PAM against the root-owned trust file
+- Show and sign the PAM service, user, terminal, and command on the phone
+- Add syauth trust and untrust; re-pair existing phones with --force
+
 * Mon Nov 30 2026 syauth contributors <maintainers@example.invalid> - 0.3.1-5
 - Advertise every 60 ms so the phone reconnects within seconds after suspend
 - Update ed25519-dalek to 3.0.0 (curve25519-dalek 5.1.0, RUSTSEC-2026-0620)
