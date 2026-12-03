@@ -1,11 +1,16 @@
 Approve Linux authentication on Android with a fresh strong biometric.
 
-## Changes since 0.3.0
+## Changes since 0.3.1
 
-- **Faster reconnect after suspend.** The daemon advertises every 60 ms instead of Linux's default 1.28 s. The phone's background reconnect used to find the laptop only by chance, which took from a few seconds to over a minute after waking it or after a dropped link. On a Pixel 8 Pro it now takes about 4 seconds, so phone unlock works shortly after wake.
-- **Dependency update.** `ed25519-dalek` 3.0.0 replaces 2.2.0 and brings `curve25519-dalek` 5.1.0. That release fixes RUSTSEC-2026-0620, which affects only the AVX-512 backend. Release builds use the default backend.
+This release fixes a local privilege escalation. In 0.3.1 and earlier, `pam_syauth` granted access as soon as the desktop user's daemon socket answered "ok", and it trusted the phone key stored in `/var/lib/syauth`, which that user owns. Any process running as the desktop user could fake the daemon or swap the key and get root through `sudo` without a prompt. Update the desktop and the phone together.
 
-The APK is signed with the same fork key as 0.3.0 and updates it in place.
+- **PAM verifies the phone's signature itself.** PAM creates the challenge and grants access only for an Ed25519 signature over exactly that challenge, made with a key listed in the root-owned `/etc/syauth/trusted/<user>`. A fake daemon can block phone authentication but not complete it.
+- **The phone shows what you approve.** The fingerprint prompt names the computer, PAM service, user, terminal, and command, for example "sudo for nico" and `sudo pacman -Syu`, and the signature covers that text. A request too long to show in full falls back to the password. Face unlock needs a tap before it signs.
+- **New `syauth trust` and `syauth untrust` commands.** `syauth pair` adds the phone to the trust file through `sudo`, and `syauth revoke` removes it. `syauth doctor` lists paired phones that PAM does not trust.
+
+**Upgrading:** PAM ignores phones paired with 0.3.1 or earlier until you pair them again with `syauth pair --force`. Until then it falls back to the password. Install the 0.4.0 APK as well; older apps ignore the new requests.
+
+The APK is signed with the same fork key as 0.3.1 and updates it in place.
 
 ## Release contents
 

@@ -1,3 +1,14 @@
+syauth (0.4.0-1) unstable; urgency=high
+
+  * Verify the phone's signature in PAM against keys in the root-owned
+    /etc/syauth/trusted/<user>; the user's daemon no longer decides access.
+  * Show the PAM service, user, terminal, and command on the phone and sign
+    exactly that request.
+  * Add `syauth trust` and `syauth untrust`; `pair` and `revoke` run them
+    through sudo. Re-pair existing phones with `syauth pair --force`.
+
+ -- syauth contributors <maintainers@example.invalid>  Thu, 03 Dec 2026 00:00:00 +0000
+
 syauth (0.3.1-1) unstable; urgency=medium
 
   * Advertise every 60 ms so the phone reconnects within seconds after
